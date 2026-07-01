@@ -1,21 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import confetti from 'canvas-confetti'
-import { RotateCcw, Trophy, Flame, Bot, User, Pencil } from 'lucide-react'
-import { Board } from './components/Board'
-import { Leaderboard } from './components/Leaderboard'
 import {
-  EMPTY_BOARD,
-  aiMove,
-  getWinner,
-  isDraw,
-  type Board as BoardState,
-  type Difficulty,
-  type WinInfo,
-} from './lib/game'
+  Bot,
+  Globe,
+  Moon,
+  Pencil,
+  Settings,
+  Sun,
+  Trophy,
+  User,
+  Volume2,
+  VolumeX,
+} from 'lucide-react'
+import { PracticeGame } from './components/PracticeGame'
+import { OnlineGame } from './components/OnlineGame'
+import { Leaderboard } from './components/Leaderboard'
+import { setSoundEnabled, sfx, soundEnabled } from './lib/sfx'
 import {
   allPlayers,
-  effectiveDailyStreak,
   getStats,
   loadStore,
   recordOutcome,
@@ -23,130 +25,141 @@ import {
   type Outcome,
 } from './lib/stats'
 
-const HUMAN = 'X'
-const AI = 'O'
+type Tab = 'online' | 'practice'
 
-type Phase = 'playing' | 'over'
+const TABS: { id: Tab; label: string; icon: typeof Globe }[] = [
+  { id: 'online', label: 'Play online', icon: Globe },
+  { id: 'practice', label: 'Practice vs bot', icon: Bot },
+]
 
 export default function App() {
   const [store, setStore] = useState(loadStore)
-  const [board, setBoard] = useState<BoardState>(EMPTY_BOARD)
-  const [winInfo, setWinInfo] = useState<WinInfo | null>(null)
-  const [phase, setPhase] = useState<Phase>('playing')
-  const [outcome, setOutcome] = useState<Outcome | null>(null)
-  const [humanTurn, setHumanTurn] = useState(true)
-  const [difficulty, setDifficulty] = useState<Difficulty>('medium')
-  const [showBoard, setShowBoard] = useState(false)
+  const [tab, setTab] = useState<Tab>('online')
+  const [dark, setDark] = useState(() => localStorage.getItem('ttt-theme') === 'dark')
+  const [sound, setSound] = useState(soundEnabled)
+  const [showSettings, setShowSettings] = useState(false)
+  const [showLeaderboard, setShowLeaderboard] = useState(false)
   const [editingName, setEditingName] = useState(false)
-  const aiTimer = useRef<number | undefined>(undefined)
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark)
+    localStorage.setItem('ttt-theme', dark ? 'dark' : 'light')
+  }, [dark])
 
   const stats = getStats(store, store.activePlayer)
 
-  function finishGame(result: Outcome, win: WinInfo | null) {
-    setWinInfo(win)
-    setPhase('over')
-    setOutcome(result)
-    setStore((s) => recordOutcome(s, s.activePlayer, result))
-    if (result === 'win') {
-      confetti({
-        particleCount: 120,
-        spread: 75,
-        origin: { y: 0.6 },
-        colors: ['#e76f51', '#f4a261', '#2a9d8f', '#e9c46a'],
-      })
-    }
+  function handleOutcome(outcome: Outcome) {
+    setStore((s) => recordOutcome(s, s.activePlayer, outcome))
   }
 
-  function applyMove(next: BoardState) {
-    setBoard(next)
-    const win = getWinner(next)
-    if (win) {
-      finishGame(win.winner === HUMAN ? 'win' : 'loss', win)
-      return true
-    }
-    if (isDraw(next)) {
-      finishGame('draw', null)
-      return true
-    }
-    return false
-  }
-
-  function handlePlay(i: number) {
-    if (phase !== 'playing' || !humanTurn || board[i]) return
-    const next = [...board]
-    next[i] = HUMAN
-    if (applyMove(next)) return
-    setHumanTurn(false)
-    aiTimer.current = window.setTimeout(() => {
-      const move = aiMove(next, AI, difficulty)
-      const after = [...next]
-      after[move] = AI
-      if (!applyMove(after)) setHumanTurn(true)
-    }, 550)
-  }
-
-  function newGame(aiStarts = false) {
-    window.clearTimeout(aiTimer.current)
-    setBoard(EMPTY_BOARD)
-    setWinInfo(null)
-    setOutcome(null)
-    setPhase('playing')
-    setHumanTurn(!aiStarts)
-    if (aiStarts) {
-      aiTimer.current = window.setTimeout(() => {
-        setBoard((b) => {
-          const move = aiMove(b, AI, difficulty)
-          const next = [...b]
-          next[move] = AI
-          return next
-        })
-        setHumanTurn(true)
-      }, 550)
-    }
-  }
-
-  useEffect(() => () => window.clearTimeout(aiTimer.current), [])
-
-  const statusText =
-    phase === 'over'
-      ? outcome === 'win'
-        ? 'You win! 🎉'
-        : outcome === 'loss'
-          ? 'The bot got you 🤖'
-          : "It's a draw 🤝"
-      : humanTurn
-        ? 'Your turn'
-        : 'Bot is thinking…'
-
-  const dailyStreak = effectiveDailyStreak(stats)
+  const iconBtn = `flex size-11 cursor-pointer items-center justify-center rounded-full bg-card
+    text-ink-soft shadow-sm ring-1 ring-line transition-all hover:scale-105 hover:text-ink active:scale-95`
 
   return (
-    <div className="flex min-h-screen flex-col items-center bg-cream px-4 py-8">
+    <div className="flex min-h-screen flex-col items-center bg-cream px-4 py-8 transition-colors">
+      {/* top-right controls */}
+      <div className="fixed top-4 right-4 z-40 flex gap-2">
+        <button
+          onClick={() => {
+            sfx.click()
+            setDark((d) => !d)
+          }}
+          className={iconBtn}
+          aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+        >
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.span
+              key={dark ? 'moon' : 'sun'}
+              initial={{ rotate: -60, opacity: 0 }}
+              animate={{ rotate: 0, opacity: 1 }}
+              exit={{ rotate: 60, opacity: 0 }}
+              transition={{ duration: 0.15 }}
+            >
+              {dark ? <Moon className="size-5" /> : <Sun className="size-5" />}
+            </motion.span>
+          </AnimatePresence>
+        </button>
+
+        <div className="relative">
+          <button
+            onClick={() => {
+              sfx.click()
+              setShowSettings((s) => !s)
+            }}
+            className={iconBtn}
+            aria-label="Settings"
+          >
+            <Settings className="size-5" />
+          </button>
+          <AnimatePresence>
+            {showSettings && (
+              <motion.div
+                initial={{ opacity: 0, y: -6, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.95 }}
+                transition={{ duration: 0.12 }}
+                className="absolute top-13 right-0 w-56 rounded-2xl bg-card p-3 shadow-lg ring-1 ring-line"
+              >
+                <p className="mb-2 px-1 text-xs font-extrabold text-ink-soft uppercase">Settings</p>
+                <button
+                  onClick={() => {
+                    const next = !sound
+                    setSound(next)
+                    setSoundEnabled(next)
+                    if (next) sfx.click()
+                  }}
+                  className="flex w-full cursor-pointer items-center justify-between rounded-xl px-2
+                    py-2 font-bold hover:bg-cream"
+                >
+                  <span className="flex items-center gap-2">
+                    {sound ? (
+                      <Volume2 className="size-4.5 text-teal" />
+                    ) : (
+                      <VolumeX className="size-4.5 text-ink-soft" />
+                    )}
+                    Sound effects
+                  </span>
+                  <span
+                    className={`relative h-5.5 w-10 rounded-full transition-colors
+                      ${sound ? 'bg-teal' : 'bg-line'}`}
+                  >
+                    <span
+                      className={`absolute top-0.5 size-4.5 rounded-full bg-white shadow transition-all
+                        ${sound ? 'left-5' : 'left-0.5'}`}
+                    />
+                  </span>
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+
       <header className="mb-6 text-center">
         <motion.h1
-          className="text-4xl font-black tracking-tight"
+          className="text-5xl font-black tracking-tight"
           initial={{ opacity: 0, y: -12 }}
           animate={{ opacity: 1, y: 0 }}
         >
           Tic<span className="text-coral">·</span>Tac
           <span className="text-teal">·</span>Toe
         </motion.h1>
-        <p className="mt-1 text-sm font-semibold text-ink-soft">
-          You are <span className="font-extrabold text-coral">X</span> — beat the bot!
+        <p className="mt-2 text-base font-semibold text-ink-soft">
+          Play friends online, or warm up against the bot.
         </p>
       </header>
 
-      <div className="w-full max-w-90">
-        {/* player + controls */}
+      <div className="w-full max-w-105">
+        {/* nickname + leaderboard */}
         <div className="mb-4 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-sm font-bold">
-            <User className="size-4 text-teal" />
+          <div className="flex items-center gap-1.5 text-base font-bold">
+            <User className="size-5 text-teal" />
             {editingName ? (
               <input
                 autoFocus
                 defaultValue={store.activePlayer}
                 maxLength={16}
-                className="w-28 rounded-lg bg-card px-2 py-0.5 ring-1 ring-line outline-none"
+                className="w-32 rounded-lg bg-card px-2 py-1 ring-1 ring-line outline-none"
                 onBlur={(e) => {
                   const name = e.target.value.trim() || 'Player'
                   setStore((s) => setActivePlayer(s, name))
@@ -159,98 +172,74 @@ export default function App() {
             ) : (
               <button
                 onClick={() => setEditingName(true)}
-                className="flex cursor-pointer items-center gap-1 rounded-lg px-1 hover:bg-line/50"
+                className="flex cursor-pointer items-center gap-1.5 rounded-lg px-1 hover:bg-line/50"
+                title="Your nickname — shown to opponents and in chat"
               >
                 {store.activePlayer}
-                <Pencil className="size-3 text-ink-soft" />
+                <Pencil className="size-3.5 text-ink-soft" />
               </button>
             )}
           </div>
-
-          <div className="flex items-center gap-1.5 text-sm font-bold">
-            <Bot className="size-4 text-coral" />
-            <select
-              value={difficulty}
-              onChange={(e) => setDifficulty(e.target.value as Difficulty)}
-              className="cursor-pointer rounded-lg bg-card px-2 py-0.5 font-bold ring-1 ring-line outline-none"
-              aria-label="Difficulty"
-            >
-              <option value="easy">Easy</option>
-              <option value="medium">Medium</option>
-              <option value="hard">Hard</option>
-            </select>
-          </div>
+          <button
+            onClick={() => setShowLeaderboard(true)}
+            className="flex cursor-pointer items-center gap-2 rounded-full bg-card px-4 py-2 text-sm
+              font-extrabold shadow-sm ring-1 ring-line transition-transform hover:scale-105 active:scale-95"
+          >
+            <Trophy className="size-4 text-amber-500" /> Leaderboard
+          </button>
         </div>
 
-        {/* scoreboard */}
-        <div className="mb-4 grid grid-cols-4 gap-2 text-center">
+        {/* online record */}
+        <div className="mb-1 grid grid-cols-4 gap-2 text-center">
           {[
             { label: 'Wins', value: stats.wins, color: 'text-teal' },
             { label: 'Losses', value: stats.losses, color: 'text-coral' },
             { label: 'Draws', value: stats.draws, color: 'text-ink-soft' },
             { label: 'Streak', value: stats.currentStreak, color: 'text-amber-500' },
           ].map(({ label, value, color }) => (
-            <div key={label} className="rounded-2xl bg-card py-2 shadow-sm ring-1 ring-line">
-              <div className={`text-lg font-black ${color}`}>{value}</div>
+            <div key={label} className="rounded-2xl bg-card py-2.5 shadow-sm ring-1 ring-line">
+              <div className={`text-xl font-black ${color}`}>{value}</div>
               <div className="text-[11px] font-bold text-ink-soft uppercase">{label}</div>
             </div>
           ))}
         </div>
+        <p className="mb-5 text-center text-xs font-semibold text-ink-soft">
+          Online record — practice games aren't counted
+        </p>
 
-        {/* status banner */}
-        <div className="mb-4 h-7 text-center">
-          <AnimatePresence mode="wait">
-            <motion.p
-              key={statusText}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.15 }}
-              className="text-lg font-extrabold"
+        {/* mode tabs */}
+        <div className="mb-6 flex gap-1 rounded-full bg-card p-1.5 shadow-sm ring-1 ring-line">
+          {TABS.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              onClick={() => {
+                sfx.click()
+                setTab(id)
+              }}
+              className={`flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full
+                px-3 py-2.5 text-sm font-extrabold transition-colors
+                ${tab === id ? 'bg-coral text-white shadow-sm' : 'text-ink-soft hover:text-ink'}`}
             >
-              {statusText}
-            </motion.p>
-          </AnimatePresence>
+              <Icon className="size-4.5" /> {label}
+            </button>
+          ))}
         </div>
+      </div>
 
-        <Board
-          board={board}
-          winInfo={winInfo}
-          disabled={phase !== 'playing' || !humanTurn}
-          onPlay={handlePlay}
-        />
-
-        {/* actions */}
-        <div className="mt-6 flex justify-center gap-2">
-          <button
-            onClick={() => newGame(outcome === 'loss')}
-            className="flex cursor-pointer items-center gap-2 rounded-full bg-coral px-5 py-2.5
-              font-extrabold text-white shadow-md transition-transform hover:scale-105 active:scale-95"
-          >
-            <RotateCcw className="size-4" /> New game
-          </button>
-          <button
-            onClick={() => setShowBoard(true)}
-            className="flex cursor-pointer items-center gap-2 rounded-full bg-card px-5 py-2.5
-              font-extrabold shadow-md ring-1 ring-line transition-transform hover:scale-105 active:scale-95"
-          >
-            <Trophy className="size-4 text-amber-500" /> Leaderboard
-          </button>
-        </div>
-
-        {dailyStreak > 0 && (
-          <p className="mt-4 flex items-center justify-center gap-1 text-sm font-bold text-ink-soft">
-            <Flame className="size-4 text-coral" /> {dailyStreak}-day win streak — keep it going!
-          </p>
+      <div className="w-full">
+        {tab === 'practice' ? (
+          <PracticeGame />
+        ) : (
+          <OnlineGame myName={store.activePlayer} onOutcome={handleOutcome} />
         )}
       </div>
 
       <AnimatePresence>
-        {showBoard && (
+        {showLeaderboard && (
           <Leaderboard
             players={allPlayers(store)}
             activePlayer={store.activePlayer}
-            onClose={() => setShowBoard(false)}
+            onClose={() => setShowLeaderboard(false)}
           />
         )}
       </AnimatePresence>

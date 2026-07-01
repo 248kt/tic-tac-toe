@@ -19,7 +19,7 @@ export function Board({ board, winInfo, disabled, onPlay }: Props) {
   const [x2, y2] = winInfo ? cellCenter(winInfo.line[2]) : [0, 0]
 
   return (
-    <div className="relative mx-auto w-full max-w-90">
+    <div className="relative mx-auto w-full max-w-105">
       <div className="grid grid-cols-3 gap-3">
         {board.map((cell, i) => {
           const inWinLine = winInfo?.line.includes(i) ?? false

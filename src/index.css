@@ -13,8 +13,23 @@
   --font-display: 'Nunito', ui-rounded, system-ui, sans-serif;
 }
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+.dark {
+  --color-cream: #221a16;
+  --color-ink: #f4eae3;
+  --color-ink-soft: #b3a198;
+  --color-coral: #f0805f;
+  --color-coral-soft: #f4a261;
+  --color-teal: #45b3a5;
+  --color-teal-soft: #5e8a84;
+  --color-card: #2d2420;
+  --color-line: #3f332c;
+}
+
 html {
   background: var(--color-cream);
+  transition: background-color 0.25s ease;
 }
 
 body {
